@@ -1484,14 +1484,49 @@ dots.forEach((d,i)=>d.onclick=()=>show(i));
 addEventListener("keydown",e=>{if(dlg.open)return;if(e.key==="ArrowLeft")show(cur-1);if(e.key==="ArrowRight")show(cur+1)});
 stage.addEventListener("scroll",paint,{passive:true});
 addEventListener("resize",()=>{stage.scrollLeft=cur*stage.clientWidth;paint()});
-/* arrastrar con el ratón en computadora */
-let x0=null,y0=0,s0=0,moved=false;
-stage.addEventListener("pointerdown",e=>{moved=false;x0=e.clientX;y0=e.clientY;s0=stage.scrollLeft});
-addEventListener("pointermove",e=>{if(x0===null)return;const dx=e.clientX-x0,dy=e.clientY-y0;if(Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)){moved=true;stage.style.scrollSnapType="none";stage.scrollLeft=s0-dx}});
-addEventListener("pointerup",e=>{if(x0===null)return;const d=e.clientX-x0;x0=null;if(!moved)return;
- show(Math.round(s0/stage.clientWidth)+(d<-60?1:d>60?-1:0));setTimeout(()=>stage.style.scrollSnapType="",500)});
-addEventListener("pointercancel",()=>{x0=null;stage.style.scrollSnapType=""});
-stage.addEventListener("click",e=>{if(moved){e.preventDefault();e.stopPropagation();moved=false}},true);
+/* gesto horizontal unificado: conserva el scroll vertical interno */
+let gesture=null, blockClickUntil=0, snapTimer=0;
+stage.addEventListener("pointerdown",e=>{
+ if(!e.isPrimary || (e.pointerType==="mouse" && e.button!==0))return;
+ gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:stage.scrollLeft,axis:null,moved:false};
+ try{stage.setPointerCapture(e.pointerId)}catch(_){}
+},{passive:true});
+stage.addEventListener("pointermove",e=>{
+ if(!gesture || e.pointerId!==gesture.id)return;
+ const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+ if(!gesture.axis && Math.max(Math.abs(dx),Math.abs(dy))>9)
+  gesture.axis=Math.abs(dx)>Math.abs(dy)?"x":"y";
+ if(gesture.axis!=="x")return;
+ e.preventDefault();
+ gesture.moved=true;
+ stage.style.scrollSnapType="none";
+ stage.scrollLeft=gesture.start-dx;
+},{passive:false});
+const finishGesture=(e,cancelled=false)=>{
+ if(!gesture || (e && e.pointerId!==gesture.id))return;
+ const g=gesture;gesture=null;
+ if(g.moved){
+  blockClickUntil=Date.now()+450;
+  if(!cancelled){
+   const delta=(e?e.clientX:g.x)-g.x;
+   const base=Math.round(g.start/Math.max(1,stage.clientWidth));
+   show(base+(delta<-55?1:delta>55?-1:0));
+  }else{
+   const nearest=Math.round(stage.scrollLeft/Math.max(1,stage.clientWidth));
+   show(nearest);
+  }
+  clearTimeout(snapTimer);
+  snapTimer=setTimeout(()=>{stage.style.scrollSnapType="x mandatory"},650);
+ }else{
+  stage.style.scrollSnapType="x mandatory";
+ }
+};
+stage.addEventListener("pointerup",e=>finishGesture(e,false));
+stage.addEventListener("pointercancel",e=>finishGesture(e,true));
+stage.addEventListener("lostpointercapture",e=>finishGesture(e,true));
+stage.addEventListener("click",e=>{
+ if(Date.now()<blockClickUntil){e.preventDefault();e.stopPropagation();blockClickUntil=0}
+},true);
 stage.addEventListener("dragstart",e=>e.preventDefault());
 const vcard=t=>["BEGIN:VCARD","VERSION:3.0","N:"+t.nombre+";;;;","FN:"+t.nombre,"TITLE:"+t.sub,"TEL;TYPE=CELL:"+t.telefono.replace(/ /g,""),"EMAIL:"+t.email,"URL:"+t.web,"END:VCARD"].join("\r\n");
 const online=location.protocol.startsWith("http");
