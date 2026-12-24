@@ -26,7 +26,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{height:100vh;height:100dvh;overflow:hidden;background:#101114;font-family:system-ui,-apple-system,Roboto,sans-serif}
-#stage{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-y}
+#stage{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:auto}
 #stage::-webkit-scrollbar,.scroll::-webkit-scrollbar{display:none}
 .card{flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:flex;justify-content:center;padding:24px 10px 10px;perspective:1200px}
 .face{position:relative;width:min(400px,100%);height:100%;max-height:860px;margin:auto 0;border-radius:30px;overflow:hidden;background:var(--bg);color:var(--ink);box-shadow:0 20px 50px #000a}
@@ -1484,51 +1484,9 @@ dots.forEach((d,i)=>d.onclick=()=>show(i));
 addEventListener("keydown",e=>{if(dlg.open)return;if(e.key==="ArrowLeft")show(cur-1);if(e.key==="ArrowRight")show(cur+1)});
 stage.addEventListener("scroll",paint,{passive:true});
 addEventListener("resize",()=>{stage.scrollLeft=cur*stage.clientWidth;paint()});
-/* gesto horizontal unificado: conserva el scroll vertical interno */
-let gesture=null, blockClickUntil=0, snapTimer=0;
-stage.addEventListener("pointerdown",e=>{
- if(!e.isPrimary || (e.pointerType==="mouse" && e.button!==0))return;
- gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:stage.scrollLeft,axis:null,moved:false};
- try{stage.setPointerCapture(e.pointerId)}catch(_){}
-},{passive:true});
-stage.addEventListener("pointermove",e=>{
- if(!gesture || e.pointerId!==gesture.id)return;
- const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
- if(!gesture.axis && Math.max(Math.abs(dx),Math.abs(dy))>9)
-  gesture.axis=Math.abs(dx)>Math.abs(dy)?"x":"y";
- if(gesture.axis!=="x")return;
- e.preventDefault();
- gesture.moved=true;
- stage.style.scrollSnapType="none";
- stage.scrollLeft=gesture.start-dx;
-},{passive:false});
-const finishGesture=(e,cancelled=false)=>{
- if(!gesture || (e && e.pointerId!==gesture.id))return;
- const g=gesture;gesture=null;
- if(g.moved){
-  blockClickUntil=Date.now()+450;
-  if(!cancelled){
-   const delta=(e?e.clientX:g.x)-g.x;
-   const base=Math.round(g.start/Math.max(1,stage.clientWidth));
-   show(base+(delta<-55?1:delta>55?-1:0));
-  }else{
-   const nearest=Math.round(stage.scrollLeft/Math.max(1,stage.clientWidth));
-   show(nearest);
-  }
-  clearTimeout(snapTimer);
-  snapTimer=setTimeout(()=>{stage.style.scrollSnapType="x mandatory"},650);
- }else{
-  stage.style.scrollSnapType="x mandatory";
- }
-};
-stage.addEventListener("pointerup",e=>finishGesture(e,false));
-stage.addEventListener("pointercancel",e=>finishGesture(e,true));
-stage.addEventListener("lostpointercapture",e=>finishGesture(e,true));
-stage.addEventListener("click",e=>{
- if(Date.now()<blockClickUntil){e.preventDefault();e.stopPropagation();blockClickUntil=0}
-},true);
+//* Deslizamiento nativo del navegador: horizontal entre tarjetas y vertical dentro de cada tarjeta. */
 stage.addEventListener("dragstart",e=>e.preventDefault());
-const vcard=t=>["BEGIN:VCARD","VERSION:3.0","N:"+t.nombre+";;;;","FN:"+t.nombre,"TITLE:"+t.sub,"TEL;TYPE=CELL:"+t.telefono.replace(/ /g,""),"EMAIL:"+t.email,"URL:"+t.web,"END:VCARD"].join("\r\n");
+onst vcard=t=>["BEGIN:VCARD","VERSION:3.0","N:"+t.nombre+";;;;","FN:"+t.nombre,"TITLE:"+t.sub,"TEL;TYPE=CELL:"+t.telefono.replace(/ /g,""),"EMAIL:"+t.email,"URL:"+t.web,"END:VCARD"].join("\r\n");
 const online=location.protocol.startsWith("http");
 const url=t=>location.href.split("#")[0]+"#"+t.id;
 function qrSvg(str){
